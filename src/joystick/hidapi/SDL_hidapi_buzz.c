@@ -23,67 +23,48 @@
 #ifdef SDL_JOYSTICK_HIDAPI
 
 #include "../../SDL_hints_c.h"
-#include "../../misc/SDL_libusb.h"
+// #include "../../misc/SDL_libusb.h"
 #include "../SDL_sysjoystick.h"
 #include "SDL_hidapijoystick_c.h"
-#include "SDL_hidapi_rumble.h"
 #include "../../hidapi/SDL_hidapi_c.h"
 
-#ifdef SDL_JOYSTICK_HIDAPI_GAMECUBE
+#ifdef SDL_JOYSTICK_HIDAPI_BUZZ
 
 // Define this if you want to log all packets from the controller
 #if 0
-#define DEBUG_GAMECUBE_PROTOCOL
+#define DEBUG_BUZZ_PROTOCOL
 #endif
 
 #define MAX_CONTROLLERS 4
-#define PC_RUMBLE_REFRESH 16
+// #define LEDS_REFRESH 16
 
 typedef struct
 {
-    bool pc_mode;
-    bool device_per_slot;
     SDL_JoystickID joysticks[MAX_CONTROLLERS];
-    Uint8 wireless[MAX_CONTROLLERS];
-    Uint8 min_axis[MAX_CONTROLLERS * SDL_GAMEPAD_AXIS_COUNT];
-    Uint8 max_axis[MAX_CONTROLLERS * SDL_GAMEPAD_AXIS_COUNT];
-    Uint8 rumbleAllowed[MAX_CONTROLLERS];
-    Uint8 rumble[1 + MAX_CONTROLLERS];
-    // Without this variable, hid_write starts to lag a TON
-    bool rumbleUpdate;
-    bool useRumbleBrake;
-    bool rumbleActive;
-    Uint64 pc_rumble_sent;
-} SDL_DriverGameCube_Context;
+    // TO DO: leds
+} SDL_DriverBuzz_Context;
 
-static void HIDAPI_DriverGameCube_RegisterHints(SDL_HintCallback callback, void *userdata)
+static void HIDAPI_DriverBuzz_RegisterHints(SDL_HintCallback callback, void *userdata)
 {
-    SDL_AddHintCallback(SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE, callback, userdata);
+    SDL_AddHintCallback(SDL_HINT_JOYSTICK_HIDAPI_BUZZ, callback, userdata);
 }
 
-static void HIDAPI_DriverGameCube_UnregisterHints(SDL_HintCallback callback, void *userdata)
+static void HIDAPI_DriverBuzz_UnregisterHints(SDL_HintCallback callback, void *userdata)
 {
-    SDL_RemoveHintCallback(SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE, callback, userdata);
+    SDL_RemoveHintCallback(SDL_HINT_JOYSTICK_HIDAPI_BUZZ, callback, userdata);
 }
 
-static bool HIDAPI_DriverGameCube_IsEnabled(void)
+static bool HIDAPI_DriverBuzz_IsEnabled(void)
 {
-    return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE,
+    return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_BUZZ,
                               SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI,
                                                  SDL_HIDAPI_DEFAULT));
 }
 
-static bool HIDAPI_DriverGameCube_IsSupportedDevice(SDL_HIDAPI_Device *device, const char *name, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, Uint16 version, int interface_number, int interface_class, int interface_subclass, int interface_protocol)
+static bool HIDAPI_DriverBuzz_IsSupportedDevice(SDL_HIDAPI_Device *device, const char *name, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, Uint16 version, int interface_number, int interface_class, int interface_subclass, int interface_protocol)
 {
-    if (vendor_id == USB_VENDOR_NINTENDO && product_id == USB_PRODUCT_NINTENDO_GAMECUBE_ADAPTER) {
-        // Nintendo Co., Ltd.  Wii U GameCube Controller Adapter
-        return true;
-    }
-    if (vendor_id == USB_VENDOR_DRAGONRISE &&
-        (product_id == USB_PRODUCT_DRAGONRISE_GAMECUBE_ADAPTER1 ||
-         product_id == USB_PRODUCT_DRAGONRISE_GAMECUBE_ADAPTER2 ||
-         product_id == USB_PRODUCT_DRAGONRISE_GAMECUBE_ADAPTER3)) {
-        // DragonRise GameCube Controller Adapter
+    if (vendor_id == USB_VENDOR_SONY && product_id == USB_PRODUCT_SONY_BUZZ) {
+        // Solo con cable para pruebas.
         return true;
     }
     return false;
@@ -663,13 +644,13 @@ static void HIDAPI_DriverGameCube_FreeDevice(SDL_HIDAPI_Device *device)
                         SDL_JoystickGameCubeRumbleBrakeHintChanged, ctx);
 }
 
-SDL_HIDAPI_DeviceDriver SDL_HIDAPI_DriverGameCube = {
-    .name = SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE,
+SDL_HIDAPI_DeviceDriver SDL_HIDAPI_DriverBuzz = {
+    .name = SDL_HINT_JOYSTICK_HIDAPI_BUZZ,
     .enabled = true,
-    .RegisterHints = HIDAPI_DriverGameCube_RegisterHints,
-    .UnregisterHints = HIDAPI_DriverGameCube_UnregisterHints,
-    .IsEnabled = HIDAPI_DriverGameCube_IsEnabled,
-    .IsSupportedDevice = HIDAPI_DriverGameCube_IsSupportedDevice,
+    .RegisterHints = HIDAPI_DriverBuzz_RegisterHints,
+    .UnregisterHints = HIDAPI_DriverBuzz_UnregisterHints,
+    .IsEnabled = HIDAPI_DriverBuzz_IsEnabled,
+    .IsSupportedDevice = HIDAPI_DriverBuzz_IsSupportedDevice,
     .InitDevice = HIDAPI_DriverGameCube_InitDevice,
     .GetDevicePlayerIndex = HIDAPI_DriverGameCube_GetDevicePlayerIndex,
     .UpdateDevice = HIDAPI_DriverGameCube_UpdateDevice,
