@@ -181,6 +181,8 @@
 #define USB_PRODUCT_SCEA_PS3_RB3_MPA_DRUMS_MODE           0x0218
 #define USB_PRODUCT_SCEA_PS3WIIU_GHLIVE                   0x074b
 #define USB_PRODUCT_SHANWAN_DS3                           0x0523
+#define USB_PRODUCT_SONY_BUZZ                             0x0002
+#define USB_PRODUCT_SONY_BUZZ_WIRELESS                    0x1000    // Not used for device to test.
 #define USB_PRODUCT_SONY_DS3                              0x0268
 #define USB_PRODUCT_SONY_DS4                              0x05c4
 #define USB_PRODUCT_SONY_DS4_DONGLE                       0x0ba0
