@@ -26,6 +26,7 @@
 #include "../usb_ids.h"
 
 // This is the full set of HIDAPI drivers available
+#define SDL_JOYSTICK_HIDAPI_BUZZ
 #define SDL_JOYSTICK_HIDAPI_GAMECUBE
 #define SDL_JOYSTICK_HIDAPI_LUNA
 #define SDL_JOYSTICK_HIDAPI_PS3
@@ -150,6 +151,7 @@ typedef struct SDL_HIDAPI_DeviceDriver
 } SDL_HIDAPI_DeviceDriver;
 
 // HIDAPI device support
+extern SDL_HIDAPI_DeviceDriver SDL_HIDAPI_DriverBuzz;
 extern SDL_HIDAPI_DeviceDriver SDL_HIDAPI_DriverCombined;
 extern SDL_HIDAPI_DeviceDriver SDL_HIDAPI_DriverGameCube;
 extern SDL_HIDAPI_DeviceDriver SDL_HIDAPI_DriverGIP;
