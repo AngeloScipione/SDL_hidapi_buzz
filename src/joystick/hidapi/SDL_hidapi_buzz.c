@@ -70,126 +70,8 @@ static bool HIDAPI_DriverBuzz_IsSupportedDevice(SDL_HIDAPI_Device *device, const
     return false;
 }
 
-static void ResetAxisRange(SDL_DriverGameCube_Context *ctx, int joystick_index)
-{
-    SDL_memset(&ctx->min_axis[joystick_index * SDL_GAMEPAD_AXIS_COUNT], 128 - 88, SDL_GAMEPAD_AXIS_COUNT);
-    SDL_memset(&ctx->max_axis[joystick_index * SDL_GAMEPAD_AXIS_COUNT], 128 + 88, SDL_GAMEPAD_AXIS_COUNT);
-
-    // Trigger axes may have a higher resting value
-    ctx->min_axis[joystick_index * SDL_GAMEPAD_AXIS_COUNT + SDL_GAMEPAD_AXIS_LEFT_TRIGGER] = 40;
-    ctx->min_axis[joystick_index * SDL_GAMEPAD_AXIS_COUNT + SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] = 40;
-}
-
-static void SDLCALL SDL_JoystickGameCubeRumbleBrakeHintChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
-{
-    if (hint) {
-        SDL_DriverGameCube_Context *ctx = (SDL_DriverGameCube_Context *)userdata;
-        ctx->useRumbleBrake = SDL_GetStringBoolean(hint, false);
-    }
-}
-
-// In PC mode some adapters have a separate device for each slot
-static bool HIDAPI_DriverGameCube_HasDevicePerSlot(SDL_HIDAPI_Device *device)
-{
-#ifdef SDL_PLATFORM_WIN32
-    return true;
-#else
-    // This Mayflash adapter has a separate interface for each slot
-    if (device->vendor_id == USB_VENDOR_DRAGONRISE &&
-        device->product_id == USB_PRODUCT_DRAGONRISE_GAMECUBE_ADAPTER2) {
-        return true;
-    }
-    return false;
-#endif
-}
-
-static bool HIDAPI_DriverGameCube_EnableAdapter(SDL_HIDAPI_Device *device)
-{
-#ifdef HAVE_LIBUSB
-    // Need to close the device while sending USB commands to it
-    SDL_hid_close(device->dev);
-
-    // This is needed to enable input for Nyko and EVORETRO GameCube adapters
-    SDL_LibUSBContext *libusb_ctx;
-    if (SDL_InitLibUSB(&libusb_ctx)) {
-        libusb_context *context = NULL;
-        libusb_device **devs = NULL;
-        libusb_device_handle *handle = NULL;
-        struct libusb_device_descriptor desc;
-        ssize_t i, num_devs;
-        bool kernel_detached = false;
-
-        if (libusb_ctx->init(&context) == 0) {
-            num_devs = libusb_ctx->get_device_list(context, &devs);
-            for (i = 0; i < num_devs; ++i) {
-                if (libusb_ctx->get_device_descriptor(devs[i], &desc) != 0) {
-                    continue;
-                }
-
-                if (desc.idVendor != USB_VENDOR_NINTENDO ||
-                    desc.idProduct != USB_PRODUCT_NINTENDO_GAMECUBE_ADAPTER) {
-                    continue;
-                }
-
-                if (libusb_ctx->open(devs[i], &handle) != 0) {
-                    continue;
-                }
-
-                if (libusb_ctx->kernel_driver_active(handle, 0)) {
-                    if (libusb_ctx->detach_kernel_driver(handle, 0) == 0) {
-                        kernel_detached = true;
-                    }
-                }
-
-                bool claimed;
-                if (libusb_ctx->claim_interface(handle, 0) == 0) {
-                    claimed = true;
-                } else {
-                    // The control transfer may go through anyway (and does on macOS)
-                    claimed = false;
-                }
-
-                libusb_ctx->control_transfer(handle, 0x21, 11, 0x0001, 0, NULL, 0, 1000);
-
-                if (claimed) {
-                    libusb_ctx->release_interface(handle, 0);
-                }
-
-                if (kernel_detached) {
-                    libusb_ctx->attach_kernel_driver(handle, 0);
-                }
-
-                libusb_ctx->close(handle);
-            }
-
-            libusb_ctx->free_device_list(devs, 1);
-
-            libusb_ctx->exit(context);
-        }
-        SDL_QuitLibUSB();
-    }
-
-    // Reopen the device now that we're done
-    device->dev = SDL_hid_open_path(device->path);
-    if (!device->dev) {
-        return false;
-    }
-#endif // HAVE_LIBUSB
-
-    Uint8 initMagic[] = { 0x13 };
-    if (SDL_hid_write(device->dev, initMagic, sizeof(initMagic)) != sizeof(initMagic)) {
-        SDL_LogDebug(SDL_LOG_CATEGORY_INPUT,
-                     "HIDAPI_DriverGameCube_InitDevice(): Couldn't initialize WUP-028");
-        return false;
-    }
-
-    // Wait for the adapter to initialize
-    SDL_Delay(10);
-
-    return true;
-}
-
-static bool HIDAPI_DriverGameCube_InitDevice(SDL_HIDAPI_Device *device)
+// Por hacer la lógica interna
+static bool HIDAPI_DriverBuzz_InitDevice(SDL_HIDAPI_Device *device)
 {
     SDL_DriverGameCube_Context *ctx;
     Uint8 packet[37];
@@ -281,21 +163,10 @@ static bool HIDAPI_DriverGameCube_InitDevice(SDL_HIDAPI_Device *device)
     return true;
 }
 
-static int HIDAPI_DriverGameCube_GetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID instance_id)
+static int HIDAPI_DriverBuzz_GetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID instance_id)
 {
-    SDL_DriverGameCube_Context *ctx = (SDL_DriverGameCube_Context *)device->context;
+    SDL_DriverBuzz_Context *ctx = (SDL_DriverBuzz_Context *)device->context;
     Uint8 i;
-
-    if (ctx->device_per_slot) {
-        // This Mayflash adapter has a separate interface for each slot
-        if (instance_id == ctx->joysticks[0] &&
-            device->vendor_id == USB_VENDOR_DRAGONRISE &&
-            device->product_id == USB_PRODUCT_DRAGONRISE_GAMECUBE_ADAPTER2 &&
-            device->interface_number >= 0 && device->interface_number < MAX_CONTROLLERS) {
-            return device->interface_number;
-        }
-        return -1;
-    }
 
     for (i = 0; i < MAX_CONTROLLERS; ++i) {
         if (instance_id == ctx->joysticks[i]) {
@@ -305,97 +176,24 @@ static int HIDAPI_DriverGameCube_GetDevicePlayerIndex(SDL_HIDAPI_Device *device,
     return -1;
 }
 
-static void HIDAPI_DriverGameCube_HandleJoystickPacket(SDL_HIDAPI_Device *device, SDL_DriverGameCube_Context *ctx, Uint8 slot, const Uint8 *packet, bool invert_c_stick)
-{
-    SDL_Joystick *joystick;
-    Uint8 i;
-    Uint8 v;
-    Sint16 axis_value;
-    Uint64 timestamp = SDL_GetTicksNS();
-
-    if (ctx->device_per_slot) {
-        i = 0;
-    } else {
-        i = slot;
-        if (i >= MAX_CONTROLLERS) {
-            // Invalid packet?
-            return;
-        }
-    }
-
-    joystick = SDL_GetJoystickFromID(ctx->joysticks[i]);
-    if (!joystick) {
-        // Hasn't been opened yet, skip
-        return;
-    }
-
-#define READ_BUTTON(off, flag, button) \
-    SDL_SendJoystickButton(            \
-        timestamp,                     \
-        joystick,                      \
-        button,                        \
-        ((packet[off] & flag) != 0));
-    READ_BUTTON(0, 0x02, 0) // A
-    READ_BUTTON(0, 0x04, 1) // B
-    READ_BUTTON(0, 0x08, 3) // Y
-    READ_BUTTON(0, 0x01, 2) // X
-    READ_BUTTON(1, 0x80, 4) // DPAD_LEFT
-    READ_BUTTON(1, 0x20, 5) // DPAD_RIGHT
-    READ_BUTTON(1, 0x40, 6) // DPAD_DOWN
-    READ_BUTTON(1, 0x10, 7) // DPAD_UP
-    READ_BUTTON(1, 0x02, 8) // START
-    READ_BUTTON(0, 0x80, 9) // RIGHTSHOULDER
-    /* These two buttons are for the bottoms of the analog triggers.
-     * More than likely, you're going to want to read the axes instead!
-     * -flibit
-     */
-    READ_BUTTON(0, 0x20, 10) // TRIGGERRIGHT
-    READ_BUTTON(0, 0x10, 11) // TRIGGERLEFT
-#undef READ_BUTTON
-
-#define READ_AXIS(off, axis, invert)                                                                                                                                             \
-    v = (invert) ? (0xff - packet[off]) : packet[off];                                                                                                                           \
-    if (v < ctx->min_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis])                                                                                                                    \
-        ctx->min_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis] = v;                                                                                                                    \
-    if (v > ctx->max_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis])                                                                                                                    \
-        ctx->max_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis] = v;                                                                                                                    \
-    axis_value = (Sint16)HIDAPI_RemapVal(v, ctx->min_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis], ctx->max_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis], SDL_MIN_SINT16, SDL_MAX_SINT16); \
-    SDL_SendJoystickAxis(                                                                                                                                                        \
-        timestamp,                                                                                                                                                               \
-        joystick,                                                                                                                                                                \
-        axis, axis_value);
-    READ_AXIS(2, SDL_GAMEPAD_AXIS_LEFTX, 0)
-    READ_AXIS(3, SDL_GAMEPAD_AXIS_LEFTY, 1)
-    READ_AXIS(5, SDL_GAMEPAD_AXIS_RIGHTX, invert_c_stick ? 1 : 0)
-    READ_AXIS(4, SDL_GAMEPAD_AXIS_RIGHTY, invert_c_stick ? 0 : 1)
-    READ_AXIS(6, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 0)
-    READ_AXIS(7, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0)
-#undef READ_AXIS
-}
-
-static void HIDAPI_DriverGameCube_HandleNintendoPacket(SDL_HIDAPI_Device *device, SDL_DriverGameCube_Context *ctx, Uint8 *packet, int size)
+static void HIDAPI_DriverBuzz_HandleJoystickPacket(SDL_HIDAPI_Device *device, SDL_DriverBuzz_Context *ctx, Uint8 *packet, int size)
 {
     SDL_Joystick *joystick;
     Uint8 *curSlot;
     Uint8 i;
-    Sint16 axis_value;
     Uint64 timestamp = SDL_GetTicksNS();
 
-    if (size < 37 || packet[0] != 0x21) {
+    // TO DO averiguar size y packet
+    if (size < 21 || packet[0] != 0x21) {
         return; // Nothing to do right now...?
     }
 
     // Go through all 4 slots
     curSlot = packet + 1;
+     // TO DO Valor real curSlot +=
     for (i = 0; i < MAX_CONTROLLERS; i += 1, curSlot += 9) {
-        ctx->wireless[i] = (curSlot[0] & 0x20) != 0;
 
-        // Only allow rumble if the adapter's second USB cable is connected
-        ctx->rumbleAllowed[i] = (curSlot[0] & 0x04) && !ctx->wireless[i];
-
-        if (curSlot[0] & 0x30) { // 0x10 - Wired, 0x20 - Wireless
             if (ctx->joysticks[i] == 0) {
-                ResetAxisRange(ctx, i);
                 HIDAPI_JoystickConnected(device, &ctx->joysticks[i]);
             }
             joystick = SDL_GetJoystickFromID(ctx->joysticks[i]);
@@ -404,64 +202,21 @@ static void HIDAPI_DriverGameCube_HandleNintendoPacket(SDL_HIDAPI_Device *device
             if (!joystick) {
                 continue;
             }
-        } else {
-            if (ctx->joysticks[i] != 0) {
-                HIDAPI_JoystickDisconnected(device, ctx->joysticks[i]);
-                ctx->joysticks[i] = 0;
-            }
-            continue;
-        }
-
+// TO DO off y flag
 #define READ_BUTTON(off, flag, button)  \
     SDL_SendJoystickButton(             \
         timestamp,                      \
         joystick,                       \
         button,                         \
         ((curSlot[off] & flag) != 0));
-        READ_BUTTON(1, 0x01, 0) // A
-        READ_BUTTON(1, 0x02, 1) // B
-        READ_BUTTON(1, 0x04, 2) // X
-        READ_BUTTON(1, 0x08, 3) // Y
-        READ_BUTTON(1, 0x10, 4) // DPAD_LEFT
-        READ_BUTTON(1, 0x20, 5) // DPAD_RIGHT
-        READ_BUTTON(1, 0x40, 6) // DPAD_DOWN
-        READ_BUTTON(1, 0x80, 7) // DPAD_UP
-        READ_BUTTON(2, 0x01, 8) // START
-        READ_BUTTON(2, 0x02, 9) // RIGHTSHOULDER
-        /* These two buttons are for the bottoms of the analog triggers.
-         * More than likely, you're going to want to read the axes instead!
-         * -flibit
-         */
-        READ_BUTTON(2, 0x04, 10) // TRIGGERRIGHT
-        READ_BUTTON(2, 0x08, 11) // TRIGGERLEFT
+        READ_BUTTON(1, 0x01, 0) // Red provisional
+        READ_BUTTON(1, 0x02, 1) // Yellow  provisional
+        READ_BUTTON(1, 0x04, 2) // Green  provisional
+        READ_BUTTON(1, 0x08, 3) // Orange provisional
+        READ_BUTTON(1, 0x10, 4) // Blue  provisional
 #undef READ_BUTTON
 
-#define READ_AXIS(off, axis)                                                                \
-    if (curSlot[off] < ctx->min_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis])                   \
-        ctx->min_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis] = curSlot[off];                   \
-    if (curSlot[off] > ctx->max_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis])                   \
-        ctx->max_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis] = curSlot[off];                   \
-    axis_value = (Sint16)HIDAPI_RemapVal(curSlot[off], ctx->min_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis], ctx->max_axis[i * SDL_GAMEPAD_AXIS_COUNT + axis], SDL_MIN_SINT16, SDL_MAX_SINT16); \
-    SDL_SendJoystickAxis(                                                                \
-        timestamp,                                                                          \
-        joystick,                                                                           \
-        axis, axis_value);
-        READ_AXIS(3, SDL_GAMEPAD_AXIS_LEFTX)
-        READ_AXIS(4, SDL_GAMEPAD_AXIS_LEFTY)
-        READ_AXIS(5, SDL_GAMEPAD_AXIS_RIGHTX)
-        READ_AXIS(6, SDL_GAMEPAD_AXIS_RIGHTY)
-        READ_AXIS(7, SDL_GAMEPAD_AXIS_LEFT_TRIGGER)
-        READ_AXIS(8, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)
-#undef READ_AXIS
     }
-}
-
-static void HIDAPI_DriverGameCube_SendPCRumble(SDL_HIDAPI_Device *device, SDL_DriverGameCube_Context *ctx)
-{
-    Uint8 rumblepkt[3] = { 0x00, 0x00, 0x00 };
-    rumblepkt[1] = rumblepkt[2] = ctx->rumbleActive ? 0xFF : 0x00;
-    SDL_HIDAPI_SendRumble(device, rumblepkt, sizeof(rumblepkt));
-    ctx->pc_rumble_sent = SDL_GetTicks();
 }
 
 static bool HIDAPI_DriverGameCube_UpdateDevice(SDL_HIDAPI_Device *device)
@@ -651,7 +406,7 @@ SDL_HIDAPI_DeviceDriver SDL_HIDAPI_DriverBuzz = {
     .UnregisterHints = HIDAPI_DriverBuzz_UnregisterHints,
     .IsEnabled = HIDAPI_DriverBuzz_IsEnabled,
     .IsSupportedDevice = HIDAPI_DriverBuzz_IsSupportedDevice,
-    .InitDevice = HIDAPI_DriverGameCube_InitDevice,
+    .InitDevice = HIDAPI_DriverBuzz_InitDevice,
     .GetDevicePlayerIndex = HIDAPI_DriverGameCube_GetDevicePlayerIndex,
     .UpdateDevice = HIDAPI_DriverGameCube_UpdateDevice,
     .OpenJoystick = HIDAPI_DriverGameCube_OpenJoystick,
